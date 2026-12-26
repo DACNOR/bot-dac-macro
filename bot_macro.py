@@ -182,59 +182,67 @@ p_sol = live_prices["SOL-USD"]
 p_xrp = live_prices["XRP-USD"]
 p_cvx = live_prices["CVX-USD"]
 
-# 1. Técnico BTC (RSI y EMA 200)
+# 1. Técnico BTC (RSI, EMA 200 y Rango dinámico 30d)
 rsi, ema_bot, dist_ema, score_r, score_e = 20.5, 75828.0, -15.0, 9, 9
 e_status_txt = "BAJO EMA 200"
 e_visual_col = "#FF4A68"
 e_needle_pct = 12.0
+rango_txt = f"Precio actual: ${precio_btc/1000:.1f}k"
 
 try:
     hist = get_btc_history()
-    if not hist.empty and len(hist) >= 200:
-        closes = hist['Close']
-        if precio_btc <= 0:
-            precio_btc = float(closes.iloc[-1])
-        
-        ema_bot = float(closes.ewm(span=200, adjust=False).mean().iloc[-1])
-        dist_ema = ((precio_btc - ema_bot) / ema_bot) * 100
-        
-        diff = closes.diff()
-        gain = diff.clip(lower=0).ewm(com=13, adjust=False).mean()
-        loss = (-diff.clip(upper=0)).ewm(com=13, adjust=False).mean()
-        rsi = float((100 - (100 / (1 + (gain / loss)))).iloc[-1])
-        
-        # R - RSI Diario
-        if rsi <= 20:
-            score_r = 10
-        elif rsi <= 28:
-            score_r = 9
-        elif rsi <= 38:
-            score_r = 8
-        elif rsi <= 45:
-            score_r = 7
-        elif rsi <= 55:
-            score_r = 5
-        elif rsi <= 65:
-            score_r = 3
-        else:
-            score_r = 1
+    if not hist.empty:
+        # Rango automático de los últimos 30 días
+        if len(hist) >= 30:
+            rango_min_30d = float(hist['Low'].tail(30).min()) / 1000
+            rango_max_30d = float(hist['High'].tail(30).max()) / 1000
+            rango_txt = f"Rango 30d: ${rango_min_30d:.1f}k - ${rango_max_30d:.1f}k"
+
+        if len(hist) >= 200:
+            closes = hist['Close']
+            if precio_btc <= 0:
+                precio_btc = float(closes.iloc[-1])
             
-        # E - EMA 200D
-        if dist_ema < -4.0:
-            score_e = 9 if dist_ema <= -12.0 else 8
-            e_status_txt = "BAJO EMA 200"
-            e_visual_col = "#FF4A68"
-            e_needle_pct = max(8.0, 40.0 + (dist_ema * 2.0))
-        elif dist_ema <= 3.0:
-            score_e = 6
-            e_status_txt = "TESTEO EMA 200"
-            e_visual_col = "#FFB020"
-            e_needle_pct = 50.0 + (dist_ema * 3.0)
-        else:
-            score_e = 4 if dist_ema <= 15.0 else 3
-            e_status_txt = "TENDENCIA ALCISTA"
-            e_visual_col = "#00F7A5"
-            e_needle_pct = min(92.0, 65.0 + (dist_ema * 1.5))
+            ema_bot = float(closes.ewm(span=200, adjust=False).mean().iloc[-1])
+            dist_ema = ((precio_btc - ema_bot) / ema_bot) * 100
+            
+            diff = closes.diff()
+            gain = diff.clip(lower=0).ewm(com=13, adjust=False).mean()
+            loss = (-diff.clip(upper=0)).ewm(com=13, adjust=False).mean()
+            rsi = float((100 - (100 / (1 + (gain / loss)))).iloc[-1])
+            
+            # R - RSI Diario
+            if rsi <= 20:
+                score_r = 10
+            elif rsi <= 28:
+                score_r = 9
+            elif rsi <= 38:
+                score_r = 8
+            elif rsi <= 45:
+                score_r = 7
+            elif rsi <= 55:
+                score_r = 5
+            elif rsi <= 65:
+                score_r = 3
+            else:
+                score_r = 1
+                
+            # E - EMA 200D
+            if dist_ema < -4.0:
+                score_e = 9 if dist_ema <= -12.0 else 8
+                e_status_txt = "BAJO EMA 200"
+                e_visual_col = "#FF4A68"
+                e_needle_pct = max(8.0, 40.0 + (dist_ema * 2.0))
+            elif dist_ema <= 3.0:
+                score_e = 6
+                e_status_txt = "TESTEO EMA 200"
+                e_visual_col = "#FFB020"
+                e_needle_pct = 50.0 + (dist_ema * 3.0)
+            else:
+                score_e = 4 if dist_ema <= 15.0 else 3
+                e_status_txt = "TENDENCIA ALCISTA"
+                e_visual_col = "#00F7A5"
+                e_needle_pct = min(92.0, 65.0 + (dist_ema * 1.5))
 except Exception:
     pass
 
@@ -400,13 +408,6 @@ elif total_score >= 45:
 else:
     status_label = "SOBREEXTENDIDO / NO ENTRAR CON FOMO"
     status_col = "#FF4A68"
-
-if precio_btc < 77500:
-    rango_txt = "Rango $58k - $77.5k (Suelo / Acumulación)"
-elif precio_btc < 96000:
-    rango_txt = "Rango $77.5k - $96k (Impulso / Consolidación)"
-else:
-    rango_txt = "Rango $96k - $124k (Expansión hacia ATH)"
 
 def color_by_score(val):
     if val >= 8: return "#00F7A5"
